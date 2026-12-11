@@ -6,7 +6,7 @@ import { dirname } from 'node:path';
 
 const KEY = process.env.CWA_API_KEY;
 const OUT = process.argv[2] || 'out/cwa.json';
-const IDS = ['C0S750', 'C1S670', 'C0V930']; // 向陽、摩天、天池
+const IDS = ['C0S750']; // 向陽
 if (!KEY) { console.error('缺少 CWA_API_KEY'); process.exit(1); }
 
 const api = id => `https://opendata.cwa.gov.tw/api/v1/rest/datastore/${id}?Authorization=${encodeURIComponent(KEY)}&StationId=${IDS.join(',')}`;
