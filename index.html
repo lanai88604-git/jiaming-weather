@@ -107,7 +107,7 @@
     <div class="grid">
       <div class="stat"><span>體感</span><b id="sFeel">--</b></div>
       <div class="stat"><span>濕度</span><b id="sHum">--</b></div>
-      <div class="stat"><span>降雨</span><b id="sRain">--</b></div>
+      <div class="stat"><span>目前降雨</span><b id="sRain">--</b></div>
       <div class="stat"><span>風／陣風 m/s</span><b id="sWind">--</b></div>
       <div class="stat"><span>雲量</span><b id="sCloud">--</b></div>
       <div class="stat"><span>紫外線</span><b id="sUV">--</b></div>
@@ -253,7 +253,7 @@ function render(w, a) {
   $('nDesc').textContent = `${txt}｜高 ${r(D.temperature_2m_max[0])}° 低 ${r(D.temperature_2m_min[0])}°`;
   $('sFeel').textContent = r(c.apparent_temperature) + '°';
   $('sHum').textContent = c.relative_humidity_2m + '%';
-  $('sRain').textContent = `${c.precipitation} mm・${H.precipitation_probability[i0] ?? '--'}%`;
+  $('sRain').textContent = `${c.precipitation} mm`;
   $('sWind').textContent = `${dirName(c.wind_direction_10m)} ${r(c.wind_speed_10m)}／${r(c.wind_gusts_10m)}`;
   $('sCloud').textContent = c.cloud_cover + '%';
   const uv = H.uv_index[i0] ?? 0;
