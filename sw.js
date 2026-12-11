@@ -1,5 +1,5 @@
 // 離線快取：App 外殼先用快取，天氣資料永遠先抓最新（網路優先）
-const SHELL = 'jmh-shell-v1';
+const SHELL = 'jmh-shell-v2';
 const FILES = ['./', './index.html', './manifest.json', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

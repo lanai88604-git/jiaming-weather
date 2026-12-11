@@ -1,0 +1,42 @@
+name: 抓取氣象署測站資料
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'   # 每 10 分鐘（GitHub 尖峰時段可能延遲幾分鐘）
+  workflow_dispatch:          # 也可以在 Actions 頁面手動執行
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cwa
+  cancel-in-progress: true
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    env:
+      CWA_API_KEY: ${{ secrets.CWA_API_KEY }}
+    steps:
+      - name: 尚未設定授權碼，略過
+        if: env.CWA_API_KEY == ''
+        run: echo "請先設定 Secret：CWA_API_KEY"
+      - uses: actions/checkout@v4
+        if: env.CWA_API_KEY != ''
+      - uses: actions/setup-node@v4
+        if: env.CWA_API_KEY != ''
+        with:
+          node-version: 20
+      - name: 抓取資料
+        if: env.CWA_API_KEY != ''
+        run: node scripts/fetch-cwa.mjs out/cwa.json
+      - name: 存到 data 分支（只保留最新一份，不累積歷史）
+        if: env.CWA_API_KEY != ''
+        run: |
+          cd out
+          git init -q -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add cwa.json
+          git commit -q -m "更新測站資料"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data

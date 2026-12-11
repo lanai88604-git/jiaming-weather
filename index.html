@@ -68,6 +68,14 @@
   .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#5be38a;margin-right:5px;vertical-align:1px}
   .dot.off{background:var(--bad)}
   .skeleton{opacity:.4}
+  .st{padding:9px 0;border-top:1px solid var(--line)}
+  .st:first-child{border-top:0;padding-top:0}
+  .st .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .st .nm{font-weight:600}
+  .st .meta{font-size:12px;color:var(--muted)}
+  .st .vals{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:5px;font-size:14px}
+  .st .vals b{font-weight:600}
+  .stale{color:var(--warm)}
   /* 桌面小工具模式：視窗很小時只顯示精簡資訊 */
   @media (max-width:340px),(max-height:420px){
     .hide-compact{display:none}
@@ -102,6 +110,12 @@
       <div class="stat hide-compact"><span>空氣品質 AQI</span><b id="sAqi">--</b></div>
     </div>
     <div class="status" style="margin-top:12px"><span class="dot" id="dot"></span><span id="status">連線中…</span></div>
+    <div class="status hide-compact" id="gridNote" style="margin-top:6px"></div>
+  </section>
+
+  <section class="card hide-compact" id="obsCard">
+    <h2>📡 中央氣象署測站實測</h2>
+    <div id="obs"><span class="status">載入中…</span></div>
   </section>
 
   <section class="card hide-compact">
@@ -123,20 +137,35 @@
   </section>
 
   <footer class="hide-compact">
-    每 10 分鐘自動更新｜資料來源：<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>（含 ECMWF、JMA 等全球模式）<br>
+    每 10 分鐘自動更新｜資料來源：<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>（含 ECMWF、JMA 等全球模式）、<a href="https://opendata.cwa.gov.tw/" target="_blank" rel="noopener">中央氣象署開放資料</a><br>
     山區天氣變化快，出發前請同時參考<a href="https://www.cwa.gov.tw/" target="_blank" rel="noopener">中央氣象署</a>登山預報
   </footer>
 </div>
 
 <script>
-// ===== 地點（嘉明湖步道沿線，座標為近似值）=====
-const PLACES = [
-  { id:'trail',  name:'嘉明湖登山步道',   lat:23.2745, lon:121.0080, elev:3000 },
-  { id:'xy',     name:'向陽登山口 (2300m)', lat:23.2475, lon:120.9845, elev:2310 },
-  { id:'xyhut',  name:'向陽山屋 (2850m)',   lat:23.2575, lon:120.9960, elev:2850 },
-  { id:'jmhut',  name:'嘉明湖山屋 (3350m)', lat:23.2805, lon:121.0195, elev:3350 },
-  { id:'lake',   name:'嘉明湖 (3310m)',     lat:23.2930, lon:121.0360, elev:3310 },
+// ===== 地點（座標取自 OpenStreetMap，海拔取自地形資料）=====
+// group：天氣模型的同一個格點（約 7～9 公里一格）。同組的地點，濕度、風、雲、雨都相同，只有溫度依海拔換算。
+const GROUPS = [
+  { id:'A', name:'向陽登山口一帶' },
+  { id:'B', name:'向陽山屋～嘉明湖山屋（稜線西段）' },
+  { id:'C', name:'嘉明湖一帶（稜線東段）' },
+  { id:'D', name:'新武呂溪谷' },
 ];
+const PLACES = [
+  { id:'xy',     g:'A', name:'向陽登山口 (2350m)',   lat:23.2478, lon:120.9857, elev:2355 },
+  { id:'xyhut',  g:'B', name:'向陽山屋 (2900m)',     lat:23.2627, lon:120.9844, elev:2905 },
+  { id:'jmhut',  g:'B', name:'嘉明湖避難山屋 (3380m)', lat:23.2840, lon:120.9970, elev:3383 },
+  { id:'lieliao',g:'C', name:'獵寮營地 (3090m)',     lat:23.2858, lon:121.0295, elev:3086 },
+  { id:'lake',   g:'C', name:'嘉明湖 (3310m)',       lat:23.2934, lon:121.0341, elev:3335 },
+  { id:'xwl',    g:'D', name:'新武呂溪上游 (2040m)', lat:23.2460, lon:121.0282, elev:2040 },
+];
+// 中央氣象署自動氣象站（由 GitHub Actions 每 10 分鐘抓一次，存成 JSON）
+const STATIONS = [
+  { id:'C0S750', name:'向陽',   alt:2280, lat:23.2484, lon:120.9861 },
+  { id:'C1S670', name:'摩天',   alt:1580, lat:23.1995, lon:121.0270 },
+  { id:'C0V930', name:'天池',   alt:2322, lat:23.2778, lon:120.9157 },
+];
+const CWA_URL = 'https://raw.githubusercontent.com/lanai88604-git/jiaming-weather/data/cwa.json';
 const REFRESH_MS = 10 * 60 * 1000;
 
 // WMO 天氣代碼 → 圖示與中文
@@ -161,8 +190,13 @@ const r = n => Math.round(n);
 
 // ===== 地點選單 =====
 const sel = $('loc');
-PLACES.forEach(p => sel.add(new Option(p.name, p.id)));
-sel.value = localStorage.getItem('loc') || 'trail';
+GROUPS.forEach(g => {
+  const og = document.createElement('optgroup'); og.label = g.name;
+  PLACES.filter(p => p.g === g.id).forEach(p => og.appendChild(new Option(p.name, p.id)));
+  sel.appendChild(og);
+});
+sel.value = localStorage.getItem('loc') || 'jmhut';
+if (!sel.value) sel.value = 'jmhut'; // 舊版存的地點已不存在時
 sel.onchange = () => { localStorage.setItem('loc', sel.value); load(); };
 $('refresh').onclick = () => load();
 
@@ -170,6 +204,8 @@ $('refresh').onclick = () => load();
 async function load() {
   const p = PLACES.find(x => x.id === sel.value) || PLACES[0];
   setStatus('更新中…', true);
+  showGridNote(p);
+  loadObs(p);
   const base = `latitude=${p.lat}&longitude=${p.lon}&timezone=Asia%2FTaipei`;
   const wx = `https://api.open-meteo.com/v1/forecast?${base}&elevation=${p.elev}` +
     `&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility` +
@@ -262,6 +298,51 @@ function render(w, a) {
   const mins = (new Date(D.sunset[0]) - new Date(D.sunrise[0])) / 60000;
   $('dayLen').textContent = `${Math.floor(mins / 60)}h${String(r(mins % 60)).padStart(2, '0')}m`;
   document.title = `${r(c.temperature_2m)}° ${txt}｜${sel.options[sel.selectedIndex].text}`;
+}
+
+// ===== 模型格點說明 =====
+function showGridNote(p) {
+  const same = PLACES.filter(x => x.g === p.g && x.id !== p.id).map(x => x.name.replace(/\s*\(.*\)/, ''));
+  $('gridNote').textContent = '🧮 以上為天氣模型推算值' +
+    (same.length ? `；與「${same.join('、')}」同一格點，只有溫度依海拔不同` : '');
+}
+
+// ===== 中央氣象署測站實測 =====
+const km = (a, b) => {
+  const R = 6371, d = Math.PI / 180, dLa = (b.lat - a.lat) * d, dLo = (b.lon - a.lon) * d;
+  const h = Math.sin(dLa / 2) ** 2 + Math.cos(a.lat * d) * Math.cos(b.lat * d) * Math.sin(dLo / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+};
+const fmt = (v, unit, dp = 0) => v == null ? null : `${dp ? v.toFixed(dp) : r(v)}${unit}`;
+async function loadObs(p) {
+  const box = $('obs');
+  let data;
+  try {
+    data = await fetch(CWA_URL + '?t=' + Math.floor(Date.now() / 300000), { cache: 'no-store' }).then(x => { if (!x.ok) throw 0; return x.json(); });
+    localStorage.setItem('cache:cwa', JSON.stringify(data));
+  } catch {
+    data = JSON.parse(localStorage.getItem('cache:cwa') || 'null');
+  }
+  if (!data || !data.stations) { box.innerHTML = '<span class="status">測站資料尚未設定或暫時無法取得</span>'; return; }
+  const list = STATIONS.map(s => ({ ...s, d: km(p, s), o: data.stations[s.id] })).filter(s => s.o).sort((a, b) => a.d - b.d);
+  if (!list.length) { box.innerHTML = '<span class="status">目前沒有測站回報資料</span>'; return; }
+  box.innerHTML = list.map(s => {
+    const o = s.o, t = o.time ? new Date(o.time) : null;
+    const ageMin = t ? (Date.now() - t) / 60000 : Infinity;
+    const when = t ? t.toLocaleString('zh-TW', { month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit' }) : '--';
+    const vals = [
+      o.temp != null && `🌡️ <b>${fmt(o.temp, '°', 1)}</b>`,
+      o.hum != null && `💧 濕度 <b>${fmt(o.hum, '%')}</b>`,
+      o.wind != null && `🌬️ <b>${o.windDir != null ? dirName(o.windDir) + ' ' : ''}${fmt(o.wind, '', 1)}${o.gust != null ? '／' + fmt(o.gust, '') : ''} m/s</b>`,
+      o.rain && o.rain.h1 != null && `🌧️ 1 小時 <b>${fmt(o.rain.h1, ' mm', 1)}</b>`,
+      o.rain && o.rain.h24 != null && `24 小時 <b>${fmt(o.rain.h24, ' mm', 1)}</b>`,
+      o.hi != null && o.lo != null && `今日 <b>${fmt(o.lo, '°', 1)}～${fmt(o.hi, '°', 1)}</b>`,
+      o.weather && `${o.weather}`,
+    ].filter(Boolean).join('');
+    return `<div class="st"><div class="top"><span class="nm">${s.name} <span class="meta">${s.alt}m・距此 ${s.d.toFixed(1)} km</span></span>
+      <span class="meta${ageMin > 90 ? ' stale' : ''}">${when}</span></div>
+      <div class="vals">${vals || '<span class="status">此測站目前無有效數值</span>'}</div></div>`;
+  }).join('') + `<div class="status" style="margin-top:8px">測站高度與地點不同，溫度約每升高 100m 降 0.6°C</div>`;
 }
 
 // ===== 即時：定時更新、回到畫面時更新、恢復網路時更新 =====
