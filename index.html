@@ -40,10 +40,10 @@
   .icon{font-size:64px;line-height:1;grid-row:span 2}
   .temp{font-size:56px;font-weight:300;letter-spacing:-2px;line-height:1}
   .desc{color:var(--muted);font-size:15px}
-  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+  .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
   .stat{background:rgba(0,0,0,.15);border-radius:12px;padding:9px 10px}
   .stat b{display:block;font-size:17px;font-weight:600;margin-top:2px}
-  .stat span{font-size:12px;color:var(--muted)}
+  .stat span{font-size:14px;color:var(--muted);white-space:nowrap}
   h2{font-size:13px;font-weight:600;color:var(--muted);margin-bottom:10px;letter-spacing:.5px}
   .hours{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
   .h{flex:0 0 58px;text-align:center;font-size:13px;display:flex;flex-direction:column;gap:3px;align-items:center}
