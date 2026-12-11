@@ -1,7 +1,7 @@
 {
   "name": "嘉明湖即時天氣",
   "short_name": "嘉明湖天氣",
-  "description": "嘉明湖登山步道即時天氣、逐時與 14 天預報",
+  "description": "嘉明湖登山步道即時天氣、逐時與 7 天預報",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
