@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>嘉明湖即時天氣</title>
+<meta name="theme-color" content="#0f2a3d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="嘉明湖天氣">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{
+    --bg1:#0f2a3d; --bg2:#1d4e6b; --card:rgba(255,255,255,.09); --line:rgba(255,255,255,.14);
+    --fg:#f3f7fa; --muted:#a9bfcd; --accent:#7fd3ff; --warm:#ffb86b; --rain:#5aa9ff; --bad:#ff7b7b;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{min-height:100%}
+  body{
+    font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;
+    color:var(--fg); background:linear-gradient(170deg,var(--bg1),var(--bg2)) fixed;
+    padding:max(14px,env(safe-area-inset-top)) 14px max(20px,env(safe-area-inset-bottom));
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  select{
+    appearance:none;background:var(--card);color:var(--fg);border:1px solid var(--line);
+    border-radius:12px;padding:9px 32px 9px 12px;font-size:15px;font-weight:600;
+    background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+    background-position:calc(100% - 16px) 55%,calc(100% - 11px) 55%;background-size:5px 5px;background-repeat:no-repeat;
+  }
+  select option{color:#000}
+  button{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:14px;cursor:pointer}
+  button:active{transform:scale(.97)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;backdrop-filter:blur(8px)}
+  .now{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;align-items:center}
+  .icon{font-size:64px;line-height:1;grid-row:span 2}
+  .temp{font-size:56px;font-weight:300;letter-spacing:-2px;line-height:1}
+  .desc{color:var(--muted);font-size:15px}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+  .stat{background:rgba(0,0,0,.15);border-radius:12px;padding:9px 10px}
+  .stat b{display:block;font-size:17px;font-weight:600;margin-top:2px}
+  .stat span{font-size:12px;color:var(--muted)}
+  h2{font-size:13px;font-weight:600;color:var(--muted);margin-bottom:10px;letter-spacing:.5px}
+  .hours{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
+  .h{flex:0 0 58px;text-align:center;font-size:13px;display:flex;flex-direction:column;gap:3px;align-items:center}
+  .h .e{font-size:22px}
+  .h .t{font-weight:600}
+  .h .p{color:var(--rain);font-size:12px}
+  .h .w{color:var(--muted);font-size:11px}
+  .h.cur{background:rgba(127,211,255,.14);border-radius:10px}
+  .day{display:grid;grid-template-columns:52px 28px 44px 1fr 40px;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+  .day:first-of-type{border-top:0}
+  .day .p{color:var(--rain);font-size:12px;text-align:right}
+  .bar{height:6px;border-radius:3px;background:rgba(255,255,255,.1);position:relative}
+  .bar i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,var(--accent),var(--warm))}
+  .lo{color:var(--muted);text-align:right}
+  .hi{text-align:right}
+  .sun{display:flex;justify-content:space-around;text-align:center;font-size:14px}
+  .sun b{display:block;font-size:18px;margin-top:2px}
+  .alert{background:rgba(255,123,123,.16);border-color:rgba(255,123,123,.45);font-size:14px;display:none}
+  footer{font-size:12px;color:var(--muted);text-align:center;line-height:1.6}
+  footer a{color:var(--muted)}
+  .status{font-size:12px;color:var(--muted)}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#5be38a;margin-right:5px;vertical-align:1px}
+  .dot.off{background:var(--bad)}
+  .skeleton{opacity:.4}
+  /* 桌面小工具模式：視窗很小時只顯示精簡資訊 */
+  @media (max-width:340px),(max-height:420px){
+    .hide-compact{display:none}
+    .temp{font-size:44px}.icon{font-size:48px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <select id="loc" aria-label="選擇地點"></select>
+    <button id="refresh" title="立即更新">↻ 更新</button>
+  </header>
+
+  <div class="card alert" id="alert"></div>
+
+  <section class="card">
+    <div class="now">
+      <div class="icon" id="nIcon">⛰️</div>
+      <div class="temp" id="nTemp">--°</div>
+      <div class="desc" id="nDesc">載入中…</div>
+    </div>
+    <div class="grid">
+      <div class="stat"><span>體感</span><b id="sFeel">--</b></div>
+      <div class="stat"><span>濕度</span><b id="sHum">--</b></div>
+      <div class="stat"><span>降雨</span><b id="sRain">--</b></div>
+      <div class="stat"><span>風／陣風 m/s</span><b id="sWind">--</b></div>
+      <div class="stat"><span>雲量</span><b id="sCloud">--</b></div>
+      <div class="stat"><span>紫外線</span><b id="sUV">--</b></div>
+      <div class="stat hide-compact"><span>氣壓</span><b id="sPres">--</b></div>
+      <div class="stat hide-compact"><span>能見度</span><b id="sVis">--</b></div>
+      <div class="stat hide-compact"><span>空氣品質 AQI</span><b id="sAqi">--</b></div>
+    </div>
+    <div class="status" style="margin-top:12px"><span class="dot" id="dot"></span><span id="status">連線中…</span></div>
+  </section>
+
+  <section class="card hide-compact">
+    <h2>未來 24 小時</h2>
+    <div class="hours" id="hours"></div>
+  </section>
+
+  <section class="card hide-compact">
+    <h2>14 天預報</h2>
+    <div id="days"></div>
+  </section>
+
+  <section class="card hide-compact">
+    <div class="sun">
+      <div>🌅 日出<b id="rise">--</b></div>
+      <div>🌇 日落<b id="set">--</b></div>
+      <div>☀️ 日照<b id="dayLen">--</b></div>
+    </div>
+  </section>
+
+  <footer class="hide-compact">
+    每 10 分鐘自動更新｜資料來源：<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>（含 ECMWF、JMA 等全球模式）<br>
+    山區天氣變化快，出發前請同時參考<a href="https://www.cwa.gov.tw/" target="_blank" rel="noopener">中央氣象署</a>登山預報
+  </footer>
+</div>
+
+<script>
+// ===== 地點（嘉明湖步道沿線，座標為近似值）=====
+const PLACES = [
+  { id:'trail',  name:'嘉明湖登山步道',   lat:23.2745, lon:121.0080, elev:3000 },
+  { id:'xy',     name:'向陽登山口 (2300m)', lat:23.2475, lon:120.9845, elev:2310 },
+  { id:'xyhut',  name:'向陽山屋 (2850m)',   lat:23.2575, lon:120.9960, elev:2850 },
+  { id:'jmhut',  name:'嘉明湖山屋 (3350m)', lat:23.2805, lon:121.0195, elev:3350 },
+  { id:'lake',   name:'嘉明湖 (3310m)',     lat:23.2930, lon:121.0360, elev:3310 },
+];
+const REFRESH_MS = 10 * 60 * 1000;
+
+// WMO 天氣代碼 → 圖示與中文
+const WMO = {
+  0:['☀️','晴朗'],1:['🌤️','大致晴朗'],2:['⛅','局部多雲'],3:['☁️','陰天'],
+  45:['🌫️','起霧'],48:['🌫️','霧淞'],
+  51:['🌦️','毛毛雨'],53:['🌦️','毛毛雨'],55:['🌧️','濃毛毛雨'],56:['🌧️','凍毛毛雨'],57:['🌧️','凍毛毛雨'],
+  61:['🌦️','小雨'],63:['🌧️','中雨'],65:['🌧️','大雨'],66:['🌧️','凍雨'],67:['🌧️','強凍雨'],
+  71:['🌨️','小雪'],73:['🌨️','中雪'],75:['❄️','大雪'],77:['🌨️','霰'],
+  80:['🌦️','陣雨'],81:['🌧️','較強陣雨'],82:['⛈️','豪大陣雨'],85:['🌨️','陣雪'],86:['❄️','強陣雪'],
+  95:['⛈️','雷雨'],96:['⛈️','雷雨伴冰雹'],99:['⛈️','強雷雨伴冰雹'],
+};
+const wmo = (c, night) => {
+  const [e, t] = WMO[c] || ['❔', '未知'];
+  if (night && (c === 0 || c === 1)) return ['🌙', t.replace('晴朗','晴朗（夜）')];
+  return [e, t];
+};
+const WEEK = ['日','一','二','三','四','五','六'];
+const $ = id => document.getElementById(id);
+const hhmm = s => s.slice(11, 16);
+const r = n => Math.round(n);
+
+// ===== 地點選單 =====
+const sel = $('loc');
+PLACES.forEach(p => sel.add(new Option(p.name, p.id)));
+sel.value = localStorage.getItem('loc') || 'trail';
+sel.onchange = () => { localStorage.setItem('loc', sel.value); load(); };
+$('refresh').onclick = () => load();
+
+// ===== 取得資料 =====
+async function load() {
+  const p = PLACES.find(x => x.id === sel.value) || PLACES[0];
+  setStatus('更新中…', true);
+  const base = `latitude=${p.lat}&longitude=${p.lon}&timezone=Asia%2FTaipei`;
+  const wx = `https://api.open-meteo.com/v1/forecast?${base}&elevation=${p.elev}` +
+    `&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility` +
+    `&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,is_day,uv_index,visibility` +
+    `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunrise,sunset,uv_index_max,wind_gusts_10m_max` +
+    `&wind_speed_unit=ms&forecast_days=14`;
+  const aq = `https://air-quality-api.open-meteo.com/v1/air-quality?${base}&current=us_aqi,pm2_5`;
+  try {
+    const [w, a] = await Promise.all([
+      fetch(wx).then(x => { if (!x.ok) throw new Error(x.status); return x.json(); }),
+      fetch(aq).then(x => x.ok ? x.json() : null).catch(() => null),
+    ]);
+    localStorage.setItem('cache:' + p.id, JSON.stringify({ w, a, t: Date.now() }));
+    render(w, a);
+    setStatus('即時資料・更新於 ' + new Date().toLocaleTimeString('zh-TW', { hour:'2-digit', minute:'2-digit' }), true);
+  } catch (e) {
+    const c = JSON.parse(localStorage.getItem('cache:' + p.id) || 'null');
+    if (c) {
+      render(c.w, c.a);
+      setStatus('離線中，顯示 ' + new Date(c.t).toLocaleString('zh-TW', { month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit' }) + ' 的資料', false);
+    } else setStatus('無法取得資料，請檢查網路', false);
+  }
+}
+
+function setStatus(t, ok) { $('status').textContent = t; $('dot').className = 'dot' + (ok ? '' : ' off'); }
+
+const dirName = d => ['北','東北','東','東南','南','西南','西','西北'][Math.round(d / 45) % 8];
+const uvLevel = u => u < 3 ? '低' : u < 6 ? '中' : u < 8 ? '高' : u < 11 ? '過量' : '危險';
+const aqiLevel = v => v <= 50 ? '良好' : v <= 100 ? '普通' : v <= 150 ? '敏感族群不健康' : v <= 200 ? '不健康' : '非常不健康';
+
+// ===== 畫面 =====
+function render(w, a) {
+  const c = w.current, H = w.hourly, D = w.daily;
+  // 找出目前時段在逐時資料中的位置
+  const nowKey = c.time.slice(0, 13);
+  let i0 = H.time.findIndex(t => t.slice(0, 13) === nowKey); if (i0 < 0) i0 = 0;
+
+  const [ic, txt] = wmo(c.weather_code, !c.is_day);
+  $('nIcon').textContent = ic;
+  $('nTemp').textContent = r(c.temperature_2m) + '°';
+  $('nDesc').textContent = `${txt}｜高 ${r(D.temperature_2m_max[0])}° 低 ${r(D.temperature_2m_min[0])}°`;
+  $('sFeel').textContent = r(c.apparent_temperature) + '°';
+  $('sHum').textContent = c.relative_humidity_2m + '%';
+  $('sRain').textContent = `${c.precipitation} mm・${H.precipitation_probability[i0] ?? '--'}%`;
+  $('sWind').textContent = `${dirName(c.wind_direction_10m)} ${r(c.wind_speed_10m)}／${r(c.wind_gusts_10m)}`;
+  $('sCloud').textContent = c.cloud_cover + '%';
+  const uv = H.uv_index[i0] ?? 0;
+  $('sUV').textContent = `${uv.toFixed(0)} ${uvLevel(uv)}`;
+  $('sPres').textContent = r(c.pressure_msl) + ' hPa';
+  const vis = c.visibility ?? H.visibility[i0];
+  $('sVis').textContent = vis == null ? '--' : vis >= 1000 ? (vis / 1000).toFixed(1) + ' km' : r(vis) + ' m';
+  const aqi = a?.current?.us_aqi;
+  $('sAqi').textContent = aqi == null ? '--' : `${r(aqi)} ${aqiLevel(aqi)}`;
+
+  // 警示（給登山者）
+  const warn = [];
+  if (c.wind_gusts_10m >= 15 || D.wind_gusts_10m_max[0] >= 17) warn.push('⚠️ 強陣風（稜線上請注意保暖、避免失溫）');
+  if (c.apparent_temperature <= 0) warn.push('🥶 體感溫度低於 0°C，注意失溫與結冰');
+  if ([95,96,99].includes(c.weather_code) || H.weather_code.slice(i0, i0 + 6).some(x => x >= 95)) warn.push('⛈️ 6 小時內可能有雷雨，避免停留在稜線');
+  if (H.precipitation_probability.slice(i0, i0 + 6).some(x => x >= 70)) warn.push('🌧️ 6 小時內降雨機率高');
+  const al = $('alert');
+  al.style.display = warn.length ? 'block' : 'none';
+  al.innerHTML = warn.join('<br>');
+
+  // 逐時
+  $('hours').innerHTML = H.time.slice(i0, i0 + 24).map((t, k) => {
+    const i = i0 + k, [e] = wmo(H.weather_code[i], !H.is_day[i]);
+    return `<div class="h${k === 0 ? ' cur' : ''}"><span>${k === 0 ? '現在' : hhmm(t)}</span><span class="e">${e}</span>
+      <span class="t">${r(H.temperature_2m[i])}°</span><span class="p">${H.precipitation_probability[i] ?? 0}%</span>
+      <span class="w">${r(H.wind_speed_10m[i])}m/s</span></div>`;
+  }).join('');
+
+  // 每日
+  const lo = Math.min(...D.temperature_2m_min), hi = Math.max(...D.temperature_2m_max), span = (hi - lo) || 1;
+  $('days').innerHTML = D.time.map((t, i) => {
+    const d = new Date(t + 'T00:00:00+08:00');
+    const label = i === 0 ? '今天' : i === 1 ? '明天' : `${d.getMonth() + 1}/${d.getDate()} ${WEEK[d.getDay()]}`;
+    const left = (D.temperature_2m_min[i] - lo) / span * 100, width = (D.temperature_2m_max[i] - D.temperature_2m_min[i]) / span * 100;
+    return `<div class="day"><span>${label}</span><span>${wmo(D.weather_code[i])[0]}</span>
+      <span class="p">💧${D.precipitation_probability_max[i] ?? 0}%</span>
+      <div style="display:grid;grid-template-columns:28px 1fr 28px;gap:6px;align-items:center">
+        <span class="lo">${r(D.temperature_2m_min[i])}°</span>
+        <div class="bar"><i style="left:${left}%;width:${Math.max(width, 4)}%"></i></div>
+        <span class="hi">${r(D.temperature_2m_max[i])}°</span></div>
+      <span class="p" style="color:var(--muted)">${D.precipitation_sum[i] ? D.precipitation_sum[i].toFixed(0) + 'mm' : ''}</span></div>`;
+  }).join('');
+
+  $('rise').textContent = hhmm(D.sunrise[0]);
+  $('set').textContent = hhmm(D.sunset[0]);
+  const mins = (new Date(D.sunset[0]) - new Date(D.sunrise[0])) / 60000;
+  $('dayLen').textContent = `${Math.floor(mins / 60)}h${String(r(mins % 60)).padStart(2, '0')}m`;
+  document.title = `${r(c.temperature_2m)}° ${txt}｜${sel.options[sel.selectedIndex].text}`;
+}
+
+// ===== 即時：定時更新、回到畫面時更新、恢復網路時更新 =====
+load();
+setInterval(load, REFRESH_MS);
+let lastHidden = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) lastHidden = Date.now();
+  else if (Date.now() - lastHidden > 60000) load();
+});
+addEventListener('online', load);
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
