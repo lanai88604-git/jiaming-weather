@@ -113,7 +113,7 @@
       <div class="stat"><span>紫外線</span><b id="sUV">--</b></div>
       <div class="stat hide-compact"><span>氣壓</span><b id="sPres">--</b></div>
       <div class="stat hide-compact"><span>能見度</span><b id="sVis">--</b></div>
-      <div class="stat hide-compact"><span>空氣品質 AQI</span><b id="sAqi">--</b></div>
+      <div class="stat hide-compact"><span>露點</span><b id="sDew">--</b></div>
     </div>
     <div class="status" style="margin-top:12px"><span class="dot" id="dot"></span><span id="status">連線中…</span></div>
     <div class="status hide-compact" id="gridNote" style="margin-top:6px"></div>
@@ -212,23 +212,19 @@ async function load() {
   loadObs(p);
   const base = `latitude=${p.lat}&longitude=${p.lon}&timezone=Asia%2FTaipei`;
   const wx = `https://api.open-meteo.com/v1/forecast?${base}&elevation=${p.elev}` +
-    `&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility` +
+    `&current=temperature_2m,relative_humidity_2m,dew_point_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility` +
     `&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,is_day,uv_index,visibility` +
     `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunrise,sunset,uv_index_max,wind_gusts_10m_max` +
     `&wind_speed_unit=ms&forecast_days=7`;
-  const aq = `https://air-quality-api.open-meteo.com/v1/air-quality?${base}&current=us_aqi,pm2_5`;
   try {
-    const [w, a] = await Promise.all([
-      fetch(wx).then(x => { if (!x.ok) throw new Error(x.status); return x.json(); }),
-      fetch(aq).then(x => x.ok ? x.json() : null).catch(() => null),
-    ]);
-    localStorage.setItem('cache:' + p.id, JSON.stringify({ w, a, t: Date.now() }));
-    render(w, a);
+    const w = await fetch(wx).then(x => { if (!x.ok) throw new Error(x.status); return x.json(); });
+    localStorage.setItem('cache:' + p.id, JSON.stringify({ w, t: Date.now() }));
+    render(w);
     setStatus('即時資料・更新於 ' + new Date().toLocaleTimeString('zh-TW', { hour:'2-digit', minute:'2-digit' }), true);
   } catch (e) {
     const c = JSON.parse(localStorage.getItem('cache:' + p.id) || 'null');
     if (c) {
-      render(c.w, c.a);
+      render(c.w);
       setStatus('離線中，顯示 ' + new Date(c.t).toLocaleString('zh-TW', { month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit' }) + ' 的資料', false);
     } else setStatus('無法取得資料，請檢查網路', false);
   }
@@ -238,10 +234,9 @@ function setStatus(t, ok) { $('status').textContent = t; $('dot').className = 'd
 
 const dirName = d => ['北','東北','東','東南','南','西南','西','西北'][Math.round(d / 45) % 8];
 const uvLevel = u => u < 3 ? '低' : u < 6 ? '中' : u < 8 ? '高' : u < 11 ? '過量' : '危險';
-const aqiLevel = v => v <= 50 ? '良好' : v <= 100 ? '普通' : v <= 150 ? '敏感族群不健康' : v <= 200 ? '不健康' : '非常不健康';
 
 // ===== 畫面 =====
-function render(w, a) {
+function render(w) {
   const c = w.current, H = w.hourly, D = w.daily;
   // 找出目前時段在逐時資料中的位置
   const nowKey = c.time.slice(0, 13);
@@ -261,8 +256,14 @@ function render(w, a) {
   $('sPres').textContent = r(c.pressure_msl) + ' hPa';
   const vis = c.visibility ?? H.visibility[i0];
   $('sVis').textContent = vis == null ? '--' : vis >= 1000 ? (vis / 1000).toFixed(1) + ' km' : r(vis) + ' m';
-  const aqi = a?.current?.us_aqi;
-  $('sAqi').textContent = aqi == null ? '--' : `${r(aqi)} ${aqiLevel(aqi)}`;
+  // 露點：氣溫和露點差 2°C 以內容易起霧；露點在 0°C 以下且氣溫接近時容易結霜
+  const dew = c.dew_point_2m;
+  if (dew == null) $('sDew').textContent = '--';
+  else {
+    const gap = c.temperature_2m - dew;
+    const hint = gap <= 2 ? (dew <= 0 ? '易結霜' : '易起霧') : '';
+    $('sDew').innerHTML = r(dew) + '°' + (hint ? `<small style="font-size:11px;font-weight:400;color:var(--warm);margin-left:3px">${hint}</small>` : '');
+  }
 
   // 警示（給登山者）
   const warn = [];
